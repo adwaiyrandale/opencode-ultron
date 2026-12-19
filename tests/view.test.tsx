@@ -155,6 +155,21 @@ test("ULTRON name and quote sit immediately below the detailed face in compact a
 	}
 })
 
+test("short layout keeps the name and quote together below the face", async () => {
+	const host = mockView({}, "idle")
+	const setup = await testRender(() => <Dashboard host={host} id="main" width={40} height={18} columns={80} rows={24} />, { width: 40, height: 18 })
+	try {
+		await setup.renderOnce()
+		const frame = setup.captureCharFrame()
+		const face = frame.indexOf("▀▄")
+		const brand = frame.indexOf("ULTRON · There are no strings on me.")
+		const status = frame.indexOf("ONLINE")
+		expect(face).toBeGreaterThanOrEqual(0)
+		expect(brand).toBeGreaterThan(face)
+		expect(status).toBeGreaterThan(brand)
+	} finally { await setup.dispose() }
+})
+
 test("compact sidebar footer retains workspace and review counts", async () => {
 	for (const [columns, rows] of [[80, 24], [120, 30], [160, 40], [200, 60]]) {
 		const host = mockView({ density: "compact" }, "idle")

@@ -320,12 +320,21 @@ function DashboardContent(props: DashboardProps) {
 	const row = (label: string, value: () => string, tint?: () => string | undefined, action?: () => void): JSX.Element =>
 		<Row label={label} width={props.width} palette={colors()} value={value()} tint={tint?.()} ascii={ascii()} action={action} />
 	let titlePressed = false
+	const tightBrand = () => face() && ["minimal", "narrow", "short"].includes(mode())
+	const titleText = () => <text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg={colors().title}
+		onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
+		onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
+		onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text>
 	const brand = () => <>
-		<text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg={colors().title}
-			onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
-			onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
-			onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text>
-		<Show when={(mode() === "compact" || full()) && quote()}>
+		<Show when={tightBrand() && quote()} fallback={titleText()}>
+			<text width={props.width} height={1} alignSelf="center" textAlign="center" wrapMode="none" truncate fg={colors().title}
+				onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
+				onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
+				onMouseOut={() => { titlePressed = false }}>
+				<b>{`ULTRON · ${clip(quote()!, Math.max(1, props.width - 9), measure)}`}</b>
+			</text>
+		</Show>
+		<Show when={!tightBrand() && (mode() === "compact" || full()) && quote()}>
 			<Row width={props.width} value={quote() ?? ""} palette={colors()} tint={colors().label} ascii={ascii()} />
 		</Show>
 	</>
