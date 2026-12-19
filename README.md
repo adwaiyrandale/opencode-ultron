@@ -1,179 +1,168 @@
-# Ultron and Nimbus for OpenCode 2.5.1
+# Ultron
 
-Ultron is an OpenCode plugin with an animated face, agent attention and inspection,
-measured context and quota status, and keyboard-driven detail panels. Nimbus
-surfaces local Git/check evidence and optional read-only Gerrit/Bitbucket review data.
-See [compatibility](COMPATIBILITY.md).
+**See what needs you, what your agents are doing, and which limit is closest—without leaving OpenCode.**
 
-## Install from a source checkout
+Ultron is an OpenCode plugin for agent attention, session inspection, context and
+provider limits. **Nimbus** adds local Git, check, and optional read-only review
+evidence. The sidebar keeps the important signals close; panels provide the
+details when you need them.
 
-From the cloned repository root, install the pinned dependencies and run the
-installer:
+> Targets **OpenCode 2.5.1**. See [compatibility and data boundaries](COMPATIBILITY.md).
+
+## What you get
+
+- **A persistent Ultron face** with stateful eyes: red while thinking, yellow
+  while an agent awaits your input, blue during host-reported compaction.
+- **Attention first:** the oldest observed permission or question shows its
+  agent, type, age when known, and how many requests remain. Opening it takes
+  you to OpenCode's native prompt.
+- **An agent inspector:** filter by `Needs input`, `Active`, or `All`; search
+  launches; preview observed activity; open the native child session.
+- **Measured context and provider limits:** unavailable readings stay
+  unavailable, stale readings are labeled, and the closest quota is prioritized.
+- **Nimbus evidence in the sidebar:** source-footer coverage and the five
+  files with the most observed staged/unstaged churn are visible inline in
+  roomy layouts. Open a file only when you want its details or Git diff.
+- **Keyboard-first routes** to alerts, agents, model details, Workspace, and
+  reviews.
+
+The compact sidebar stays focused on attention, agents, limits, and context.
+Roomier layouts show more Workspace evidence. The Context Radar lives in the
+expanded Agents panel; it uses measured readings and marks missing or stale data.
+
+## Install from GitHub
+
+Clone the repository and install the pinned dependencies:
 
 ```sh
+git clone https://github.com/adwaiyrandale/opencode-ultron.git
+cd opencode-ultron
 bun install --frozen-lockfile --ignore-scripts
 ./install-ultron.sh --dry-run
 ./install-ultron.sh
 ```
 
-The installer links this combined server/TUI plugin into OpenCode's global
-plugin directory; the source is loaded directly from this checkout. No extra
-plugin entry in `opencode.json(c)` or `cli.json` is needed. Use `/reload` after
-installing or updating. `--update` checks or creates the owned link;
-`--uninstall` removes only that link and leaves the checkout and stored view
-state in place.
-
-This repo is distributed from GitHub, not npm (`private: true`). It has no
-`LICENSE` file; public visibility does not grant permission to reuse the code.
-An explicit license is needed before accepting outside contributions or granting
-reuse rights.
-
-The optional [agent and command templates](examples/) are separate from the
-plugin. Select the templates you want and place them in the project's
-`.opencode/agents/` and `.opencode/commands/`. The templates inherit your model
-selection; review their permissions in the context of your project.
-
-## Keys and modes
-
-Ctrl+P opens the host palette; search for **Ultron**. Session slash commands:
-
-| Command | Opens or does |
-|---|---|
-| `/ultron-dashboard` | Dashboard and keyboard routes to details |
-| `/ultron` | Agent timeline; Enter opens the host child view |
-| `/ultron-model` | Selected and last-requested IDs, observed cache and cost |
-| `/ultron-workspace` | Repository picker, Git/worktree details, file churn and check evidence |
-| `/ultron-reviews`, `/ultron-track` | Review evidence, manual selection |
-| `/ultron-alerts`, `/ultron-status` | Pending requests/blockers, redacted plain status |
-| `/ultron-view` | Sprite, motion, density, palette, glyph, footer and notification preferences |
-| `/ultron-refresh`, `/ultron-help` | Request a rate-limited refresh, keyboard and state legend |
-
-The Dashboard panel also includes **View presets**: Auto, Focus (compact with
-detail sections hidden), and Full, plus a jump-to-next-blocked-session action.
-On wider sidebars, telemetry adds a context
-health bar (green below 50%, yellow from 50% to under 75%, red from 75%),
-provider limits with remaining-capacity bars (tightest window first),
-time-to-first-token and turn duration. Model details include session/tool
-rollups and frequently touched files. Agent rows include observed per-session
-spend and generated tokens when available; Workspace reports each scanned
-worktree's ahead/behind divergence from the current HEAD.
-
-Inside an Ultron panel, Up/Down, Home/End and Page Up/Down navigate; Right opens
-details, Left collapses them, and Page Up/Down scrolls the expanded body. Escape
-closes the panel. `f` toggles host panel/fullscreen presentation where supported;
-`r` requests a refresh. Enter on a child opens OpenCode's child viewer. In 2.5.1
-the host may hide inactive child sessions by default: Ctrl+A in that viewer
-shows inactive children, Escape returns to the originating composer, and
-reopening the timeline remembers the selected row.
-
-Between the top telemetry module and the lower Workspace module, `AGENTS`
-shows `active/total` and a bounded tree using each child session's actual
-agent type (for example `worker`, `scout`, `reviewer`, `planner` or `general`).
-Running branches, their ancestors and the latest failed/stopped child stay in
-the foreground; other completed agents collapse into a background count.
-`/ultron` opens the full timeline.
-
-The sidebar is clickable (hover underlines a row; a click is a left
-press+release on the same row):
-
-| Click | Opens / does |
-|---|---|
-| Face, title or status | Dashboard panel |
-| Alerts row | Alerts panel (pending host inputs first) |
-| MODEL / CACHE / LIMITS / HIT / TREND | Model details |
-| AGENTS summary or background count | Agent timeline |
-| A tree row (`worker`, `scout`, …) | That child session in the host viewer |
-| Workspace heading / REPO / GIT / LOCAL / TREES | Workspace panel at that entry |
-| INDEX / WORK / source-footer / top-five file rows | Workspace panel for full details and file diffs |
-| REVIEWS heading or a review card | Reviews panel at that review |
-| Hint row | Alerts/Dashboard, or return to origin when in a child |
-
-Panel entries are clickable too: hover selects, click activates the same
-action as Enter. Every clickable action also has the keyboard/palette route
-listed above.
-
-In roomy compact/full layouts, Workspace shows source-footer coverage and the
-five files with the most observed staged/unstaged churn inline. Select a file
-only to open its details or diff.
-
-The detailed face stays in the sidebar when it has at least 32 content cells
-and 14 usable rows. In short layouts the face remains above attention, agent,
-limit and context status; lower-priority details stay in the Workspace and
-Reviews panels. The centred ONLINE/THINKING status has a bouncing `0` track
-directly below it, for example:
+The installer creates a global OpenCode plugin-directory link to this checkout.
+It refuses to replace a different existing plugin path. Reload OpenCode after
+installing or updating:
 
 ```text
-   THINKING
-  (····0····)
+/reload
 ```
 
-Thinking eyes blink red; waiting eyes blink yellow; host-reported compaction
-turns them blue. Motion `off` holds a steady state color. Theme defaults to
-`auto`, so Ultron follows the host theme live; choose `charcoal` or `gruvbox` in
-`/ultron-view` only for a fixed palette. The sidebar's usable height is
-conservatively estimated from terminal height; the detail panel measures its own
-scroll viewport. On small terminals OpenCode may hide the sidebar; use the
-palette. Motion settings: subtle by default, full, or off.
-`ULTRON_REDUCED_MOTION=1` forces static rendering for the TUI without changing
-saved preferences. `NO_COLOR` or the mono preference removes plugin colors;
-ASCII mode uses plain punctuation/graphs instead of the illustrated face.
-Host-supplied UI and file names can still be Unicode.
-Context and provider-limit bars use Ultron's fixed green/amber/red status colors
-rather than inheriting OpenCode theme accents; monochrome mode still suppresses
-color.
+To update, pull the repository and rerun `./install-ultron.sh --update`. To
+remove the plugin link without deleting the checkout or stored preferences, run
+`./install-ultron.sh --uninstall`.
 
-## Where the numbers come from
+The optional [agent and command templates](examples/) are separate from the
+plugin. Copy only the templates you want into your project's
+`.opencode/agents/` and `.opencode/commands/`, then review their permissions.
 
-- Served model identity is unavailable. The plugin does not inspect response
-  bodies or guess identity from aliases. The host owns Context and MCP.
-- Spend uses the OpenCode session ledger plus coverage from completed messages.
-  Team spend is a partial subtotal if any observed family's ledger is unavailable.
-  Cache uses per-message prompt/cache figures from the host context-usage
-  endpoint. Turn grouping is chronological; partial or stale history is marked in
-  Model Details. Cache age is historical and makes no claim about the next request.
-- Context health uses the host's measured context window, not a prompt-size
-  estimate. Output speed and TTFT use assistant message timing/token metadata;
-  they are unavailable when the host has not supplied those measurements.
-  Tool history and hot files cover the bounded synchronized message history.
-- LIMITS shows provider-reported quota windows when available. Bars represent
-  remaining allowance: green above 50%, yellow from 25–50%, red below 25%.
-  Reset countdowns appear only for windows with 50% or less remaining; the
-  details panel includes every available window and its exact reset time. Session
-  spend remains in Model Details. Codex limits are
-  requested from the local Codex CLI app-server (the plugin does not read or
-  persist its OAuth tokens); OpenCode Go/Console limits come from OpenCode's
-  usage-limits API. These are account/workspace allowances, not a count of
-  Ultron's own requests. OpenCode's anonymous/free network allowance has no
-  live percentage endpoint; NanoGPT is not queried until configured.
-- Local checks use observed recognized shell commands and actual exit status;
-  previous or unbound worktree results are marked stale. Scans do not run checks.
-  Git uses bounded local reads, so upstream counts reflect the stored tracking ref.
-  Worktree inventory can include paths the host has not authorized Nimbus to scan.
-  Churn is separated into staged and unstaged additions/deletions; binary and
-  untracked line totals are unknown. Footer coverage and observed tool edits are
-  reports, not authorship or repository policy assertions.
+## Use it
 
-## Optional review providers
+Open the OpenCode command palette with **Ctrl+P** and search for Ultron, or use
+these session commands:
 
-To opt in, set `ULTRON_REVIEW_PROVIDERS` to `gerrit`, `bitbucket`, or `gerrit,bitbucket`
-in the OpenCode **server** environment. The optional settings are:
+| Command | Purpose |
+|---|---|
+| `/ultron-dashboard` | Dashboard and detail routes |
+| `/ultron` | Agent inspector and timeline |
+| `/ultron-alerts` | Pending host requests and blockers |
+| `/ultron-model` | Context, limits, model and measured usage |
+| `/ultron-workspace` | Git changes, checks, file evidence and diffs |
+| `/ultron-reviews` | Review evidence |
+| `/ultron-track` | Track a configured review |
+| `/ultron-view` | Density, motion, colors, glyph, and sidebar preferences |
+| `/ultron-refresh` | Request a rate-limited refresh |
+| `/ultron-help` | Keys and state legend |
+| `/ultron-return` | Return from a child session to its origin |
 
-| Provider | Server environment |
+### Agent inspector keys
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move through agents |
+| `s` | Cycle `All` → `Needs input` → `Active` |
+| `/` | Search agent name or session ID |
+| `Tab` | Focus the preview when the layout has two panes |
+| `c` | Toggle the Context Radar |
+| `v` | Open observed-edit evidence in Workspace |
+| `Enter` | Open the selected child in OpenCode |
+| `Esc` | Close the panel |
+
+Inside other panels, `Right` expands details, `Left` collapses them, and
+Page Up/Down scrolls. The host command palette remains available as an
+alternative to sidebar clicks.
+
+## Signals and their limits
+
+| Signal | Meaning |
+|---|---|
+| Red eyes | Agent thinking; also the idle eye color |
+| Yellow eyes | A permission or question needs your response |
+| Blue eyes | OpenCode reported that context compaction started |
+| Context percentage | Host-measured context window, not an estimate |
+| Quota bar | Provider-reported remaining allowance |
+| File churn | Local staged/unstaged Git changes; not authorship |
+| Check status | An observed recognized shell command and its exit status |
+| Review status | Read-only data from explicitly configured Gerrit/Bitbucket origins |
+
+Thinking and waiting states are labeled in text as well as color. Missing
+measurements are shown as unavailable, not as zero. Stale values are marked;
+high context usage is never used to infer compaction.
+
+Context colors: green below 50% used, yellow from 50% to under 75%, red at 75%
+or above. Quota colors refer to **remaining** allowance: green above 50%, yellow
+from 25% through 50%, red below 25%. Reset countdowns appear only when 50% or
+less remains.
+
+### Data and privacy
+
+- Nimbus reads Git locally and read-only. Staged and unstaged changes remain
+  separate. Untracked and binary line counts are unknown.
+- An observed tool edit is evidence that an edit event occurred; it does not
+  prove who authored the current working-tree change.
+- Check results can become stale after the repository changes. Nimbus does not
+  run checks for you.
+- Codex limits are read from the local Codex CLI app-server. They may belong to
+  a different account than OpenCode's. OpenCode limits are used where its API
+  reports them; unsupported quotas remain unavailable.
+- Gerrit and Bitbucket Data Center are opt-in. Ultron sends review requests
+  only to configured origins, uses server-side credentials, and performs no
+  review writes. Never put credentials in this repository.
+- Ultron does not inspect response bodies to infer which model served a reply.
+
+For optional provider setup and the full measurement notes, see
+[compatibility and data boundaries](COMPATIBILITY.md).
+
+### Optional review providers
+
+Set `ULTRON_REVIEW_PROVIDERS` in the OpenCode **server** environment to
+`gerrit`, `bitbucket`, or `gerrit,bitbucket`.
+
+| Provider | Environment variables |
 |---|---|
 | Gerrit | `GERRIT_BASE_URL` (HTTPS origin), `GERRIT_USER`, `GERRIT_HTTP_PASSWORD` |
 | Bitbucket Data Center | `BITBUCKET_HOST` (HTTPS origin), `BITBUCKET_TOKEN` |
 
-Set `ULTRON_LOCAL_ONLY=1` to force zero review HTTP requests. Use a server
-credential injection mechanism; don't save credentials in the dotfiles. Reviews
-query only configured origins, reject redirects, and use finite paging and polling
-budgets. Bitbucket approval without a current reviewed-commit field remains
-unknown. After reconfiguring an origin, explicitly track the review again.
-Notifications are opt-in, silent by default and controlled by the host. Review
-actions are evidence and suggested next steps; the plugin sends no review writes.
+Use `ULTRON_LOCAL_ONLY=1` to disable review HTTP requests. Use your server's
+credential-injection mechanism; do not save secrets in project files.
 
-## Developer checks
+## Accessibility and appearance
 
-Bun 1.3.12 was used for local test and build verification. From the repository root:
+- Motion can be `subtle`, `full`, or `off`; `ULTRON_REDUCED_MOTION=1` forces
+  static TUI animation without changing saved preferences.
+- Monochrome mode keeps state labels and indicators readable without relying on
+  color. ASCII mode replaces the illustrated face and Unicode graph glyphs.
+- Set `NO_COLOR` or choose monochrome in `/ultron-view` to suppress Ultron's
+  colors. Context and quota tones otherwise use fixed status colors across
+  themes.
+- On small terminals OpenCode may hide the sidebar. Use Ctrl+P or the slash
+  commands to reach the same panels.
+
+## Develop and test
+
+Requires Bun. From the repository root:
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
@@ -182,6 +171,12 @@ bun run test
 bun run build
 ```
 
-Tests use disposable Git repositories and injected, offline review responses.
-OpenTUI fixture frames run with the `browser` condition to select Solid's reactive
-runtime. The public repository does not include machine-specific terminal captures.
+Tests use disposable Git repositories, offline review fixtures, and terminal
+render fixtures. The build output is written to the ignored `dist/` directory.
+
+## License
+
+This repository currently has **no `LICENSE` file**. It is public for inspection
+and installation, but public visibility does not grant permission to reuse,
+modify, or redistribute the code. A license must be chosen before accepting
+outside contributions or granting reuse rights.
