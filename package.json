@@ -1,0 +1,26 @@
+{
+  "name": "opencode-ultron",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./server.ts",
+    "./tui": "./tui.tsx",
+    "./rpc": "./rpc.ts"
+  },
+  "scripts": {
+    "test": "bun test --conditions=browser",
+    "typecheck": "tsc --noEmit",
+    "build": "bun run build.ts"
+  },
+  "devDependencies": {
+    "@opencode/client": "2.5.1",
+    "@opencode/plugin": "2.5.1",
+    "@opencode/theme": "2.5.1",
+    "@opentui/core": "0.9.13",
+    "@opentui/solid": "0.9.13",
+    "@types/bun": "1.4.3",
+    "solid-js": "1.9.17",
+    "typescript": "6.0.2"
+  }
+}

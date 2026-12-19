@@ -1,0 +1,27 @@
+{
+  "gerrit": {
+    "_number": 451,
+    "project": "sample/project",
+    "status": "NEW",
+    "updated": "2026-12-16 00:00:00.000000000",
+    "current_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "current_revision_number": 4,
+    "unresolved_comment_count": 0,
+    "submittable": true,
+    "submit_requirements": [
+      { "name": "CI", "status": "SATISFIED" },
+      { "name": "Quality Gate", "status": "SATISFIED" }
+    ],
+    "labels": { "Code-Review": { "approved": { "_account_id": 123 } } },
+    "messages": [{ "_revision_number": 3, "message": "Quality gate failed" }]
+  },
+  "bitbucket": {
+    "id": 23,
+    "version": 4,
+    "updatedDate": 1797400000,
+    "state": "OPEN",
+    "fromRef": { "id": "refs/heads/topic/unicode-測", "latestCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    "toRef": { "id": "refs/heads/main", "latestCommit": "cccccccccccccccccccccccccccccccccccccccc" },
+    "reviewers": [{ "approved": true, "status": "APPROVED", "lastReviewedCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }]
+  }
+}
