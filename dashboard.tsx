@@ -279,6 +279,14 @@ function DashboardContent(props: DashboardProps) {
 		const cells = props.width - 9 - measure(value)
 		return cells >= 4 ? `${value} ${healthBar(left, Math.min(8, cells), ascii())}` : value
 	}
+	const shortLimitContext = () => {
+		const quota = relevantQuotas()[0]
+		const left = quota && `${remainingPercent(quota)}% left${props.host.quotaFreshness(quota.provider, props.host.tick[0]()).stale ? " stale" : ""}`
+		const measured = current().history?.context
+		const contextText = context().pct === undefined ? "unavailable"
+			: `${context().pct}%${current().history?.stale || measured?.stale || measured?.at !== undefined && props.host.tick[0]() - measured.at > 60_000 ? " stale" : ""}`
+		return `${left ?? "Unavailable"} · CTX ${contextText}`
+	}
 	const blocked = createMemo(() => new Set(data().pending.rows.map((item) => item.session)))
 	const waiting = () => data().pending.rows[0]
 	const runningAgents = () => agents().children.filter((node) => node.state === "RUN" && !blocked().has(node.id))
@@ -320,22 +328,18 @@ function DashboardContent(props: DashboardProps) {
 	const row = (label: string, value: () => string, tint?: () => string | undefined, action?: () => void): JSX.Element =>
 		<Row label={label} width={props.width} palette={colors()} value={value()} tint={tint?.()} ascii={ascii()} action={action} />
 	let titlePressed = false
-	const tightBrand = () => face() && ["minimal", "narrow", "short"].includes(mode())
+	const brandColor = () => colors().title ?? colors().text
+	const showBrandQuote = () => !!quote() && (face() || mode() === "compact" || full())
 	const titleText = () => <text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg={colors().title}
 		onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
 		onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
 		onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text>
 	const brand = () => <>
-		<Show when={tightBrand() && quote()} fallback={titleText()}>
-			<text width={props.width} height={1} alignSelf="center" textAlign="center" wrapMode="none" truncate fg={colors().title}
-				onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
-				onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
-				onMouseOut={() => { titlePressed = false }}>
-				<b>{`ULTRON · ${clip(quote()!, Math.max(1, props.width - 9), measure)}`}</b>
+		{titleText()}
+		<Show when={showBrandQuote()}>
+			<text width={props.width} height={1} alignSelf="center" textAlign="center" wrapMode="none" truncate fg={brandColor()}>
+				<b>{clip(quote() ?? "", props.width, measure)}</b>
 			</text>
-		</Show>
-		<Show when={!tightBrand() && (mode() === "compact" || full()) && quote()}>
-			<Row width={props.width} value={quote() ?? ""} palette={colors()} tint={colors().label} ascii={ascii()} />
 		</Show>
 	</>
 	const faceAction = () => openPanel(waiting() ? "alerts" : "dashboard")
@@ -417,12 +421,17 @@ function DashboardContent(props: DashboardProps) {
 			</Show>
 			<Row label="AGENTS" width={props.width} palette={colors()} ascii={ascii()} action={toggleAgents}
 				value={`${settings().sections ? settings().agentsCollapsed ? "+ " : "- " : ""}${agentText()}`} />
-			<For each={shownQuotas()} fallback={row("LIMITS", () => "Unavailable", () => colors().label, () => openPanel("model"))}>{(quota) =>
-				<Row label="LIMITS" width={props.width} palette={colors()} ascii={ascii()}
-					value={quotaValue(quota)} tint={quotaTint(quota)} action={() => openPanel("model")} />}
-			</For>
-			<Row label="CONTEXT" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("model")}
-				value={contextValue()} tint={contextTint()} />
+			<Show when={mode() === "short"} fallback={<>
+				<For each={shownQuotas()} fallback={row("LIMITS", () => "Unavailable", () => colors().label, () => openPanel("model"))}>{(quota) =>
+					<Row label="LIMITS" width={props.width} palette={colors()} ascii={ascii()}
+						value={quotaValue(quota)} tint={quotaTint(quota)} action={() => openPanel("model")} />}
+				</For>
+				<Row label="CONTEXT" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("model")}
+					value={contextValue()} tint={contextTint()} />
+			</>}>
+				<Row label="LIMITS" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("model")}
+					value={shortLimitContext()} tint={relevantQuotas().length ? quotaTint(relevantQuotas()[0]) : colors().label} />
+			</Show>
 			<Show when={settings().sections && !settings().agentsCollapsed && treeRows().length > 0 && (!face() || mode() === "compact" || full())}>
 				<For each={treeRows()}>{(node) =>
 					<Row width={props.width} palette={colors()} ascii={ascii()}

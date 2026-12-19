@@ -129,8 +129,8 @@ test("sidebar preserves face and essentials at planned terminal sizes", async ()
 			expect(frame).toContain("scout")
 			expect(frame).toContain("AGENTS")
 			expect(frame).toContain("LIMITS")
-			expect(frame).toContain("CONTEXT")
-			if (columns === 80) expect(frame).toContain("Unavailable")
+			if (columns <= 120) expect(frame).toContain("CTX unavailable")
+			else expect(frame).toContain("CONTEXT")
 		} finally { await setup.dispose() }
 	}
 })
@@ -155,18 +155,25 @@ test("ULTRON name and quote sit immediately below the detailed face in compact a
 	}
 })
 
-test("short layout keeps the name and quote together below the face", async () => {
+test("short layout puts separate ULTRON and quote lines below the face in red", async () => {
 	const host = mockView({}, "idle")
 	const setup = await testRender(() => <Dashboard host={host} id="main" width={40} height={18} columns={80} rows={24} />, { width: 40, height: 18 })
 	try {
 		await setup.renderOnce()
 		const frame = setup.captureCharFrame()
 		const face = frame.indexOf("▀▄")
-		const brand = frame.indexOf("ULTRON · There are no strings on me.")
+		const name = frame.indexOf("U L T R O N")
+		const quote = frame.indexOf("There are no strings on me.")
 		const status = frame.indexOf("ONLINE")
+		const spans = setup.captureSpans().lines.flatMap((line) => line.spans)
+		const nameSpan = spans.find((span) => span.text.includes("U L T R O N"))
+		const quoteSpan = spans.find((span) => span.text.includes("There are no strings on me."))
 		expect(face).toBeGreaterThanOrEqual(0)
-		expect(brand).toBeGreaterThan(face)
-		expect(status).toBeGreaterThan(brand)
+		expect(name).toBeGreaterThan(face)
+		expect(quote).toBeGreaterThan(name)
+		expect(status).toBeGreaterThan(quote)
+		expect(nameSpan?.fg.toInts()).toEqual(quoteSpan?.fg.toInts())
+		expect(nameSpan?.fg.toInts()).toEqual([255, 42, 42, 255])
 	} finally { await setup.dispose() }
 })
 
