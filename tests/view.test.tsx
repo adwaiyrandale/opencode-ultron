@@ -136,8 +136,8 @@ test("sidebar preserves face and essentials at planned terminal sizes", async ()
 })
 
 test("ULTRON name and quote sit immediately below the detailed face in compact and full layouts", async () => {
-	for (const [columns, rows] of [[160, 40], [200, 60]]) {
-		const host = mockView({}, "idle")
+	for (const [columns, rows, state] of [[160, 40, "waiting"], [200, 60, "thinking"]] as const) {
+		const host = mockView({}, state)
 		const width = 40, height = rows - 6
 		const setup = await testRender(() => <Dashboard host={host} id="main" width={width} height={height} columns={columns} rows={rows} />, { width, height })
 		try {
@@ -146,7 +146,7 @@ test("ULTRON name and quote sit immediately below the detailed face in compact a
 			const face = frame.indexOf("▀▄")
 			const name = frame.indexOf("U L T R O N")
 			const quote = frame.indexOf("There are no strings on me.")
-			const status = frame.indexOf("ONLINE")
+			const status = frame.indexOf(state === "waiting" ? "WAIT" : "THINKING")
 			expect(face).toBeGreaterThanOrEqual(0)
 			expect(name).toBeGreaterThan(face)
 			expect(quote).toBeGreaterThan(name)

@@ -325,7 +325,7 @@ function DashboardContent(props: DashboardProps) {
 			onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
 			onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
 			onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text>
-		<Show when={(mode() === "compact" || full()) && !data().alerts.length && !current().running && quote()}>
+		<Show when={(mode() === "compact" || full()) && quote()}>
 			<Row width={props.width} value={quote() ?? ""} palette={colors()} tint={colors().label} ascii={ascii()} />
 		</Show>
 	</>
