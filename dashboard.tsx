@@ -320,6 +320,15 @@ function DashboardContent(props: DashboardProps) {
 	const row = (label: string, value: () => string, tint?: () => string | undefined, action?: () => void): JSX.Element =>
 		<Row label={label} width={props.width} palette={colors()} value={value()} tint={tint?.()} ascii={ascii()} action={action} />
 	let titlePressed = false
+	const brand = () => <>
+		<text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg={colors().title}
+			onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
+			onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
+			onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text>
+		<Show when={(mode() === "compact" || full()) && !data().alerts.length && !current().running && quote()}>
+			<Row width={props.width} value={quote() ?? ""} palette={colors()} tint={colors().label} ascii={ascii()} />
+		</Show>
+	</>
 	const faceAction = () => openPanel(waiting() ? "alerts" : "dashboard")
 	const faceStatus = createMemo((): UltronFaceProps["state"] => {
 		if (waiting()) return "waiting"
@@ -380,6 +389,7 @@ function DashboardContent(props: DashboardProps) {
 			<Show when={showTop() && props.width >= 16}>
 				<Show when={face()}>
 					<UltronFace host={props.host} state={faceStatus()} stateAt={faceAt()} surface={colors().surface} action={faceAction} />
+					{brand()}
 				</Show>
 				<Show when={waiting()} fallback={statusRow()}>
 					{(request) => statusRow(request())}
@@ -389,6 +399,7 @@ function DashboardContent(props: DashboardProps) {
 			<Show when={showTop()}>
 			<Show when={face()}>
 				<UltronFace host={props.host} state={faceStatus()} stateAt={faceAt()} surface={colors().surface} action={faceAction} />
+				{brand()}
 			</Show>
 			<Show when={waiting()} fallback={statusDisplay()}>{(request) => statusRow(request())}</Show>
 			<Show when={!waiting() && data().alerts.length > 0 && faceStatus() !== "failed"}>
@@ -414,13 +425,7 @@ function DashboardContent(props: DashboardProps) {
 					{row("", () => `+${agents().total - treeRows().length} background · /ultron`, () => colors().label, () => openPanel("timeline"))}
 				</Show>
 			</Show>
-			<Show when={!face() || mode() === "compact" || full()}><text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg={colors().title}
-				onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
-				onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
-				onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text></Show>
-			<Show when={full() && !data().alerts.length && !current().running && quote()}>
-				<Row width={props.width} value={quote() ?? ""} palette={colors()} tint={colors().label} ascii={ascii()} />
-			</Show>
+			<Show when={!face()}>{brand()}</Show>
 			<Show when={!face() || mode() === "compact" || full()}>{row("MODEL", () => current().selected ? modelLabel(current().selected!.id) : "Unknown", undefined, () => openPanel("model"))}</Show>
 			</Show>
 			<Show when={showBottom()}>

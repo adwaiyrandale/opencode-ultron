@@ -135,6 +135,26 @@ test("sidebar preserves face and essentials at planned terminal sizes", async ()
 	}
 })
 
+test("ULTRON name and quote sit immediately below the detailed face in compact and full layouts", async () => {
+	for (const [columns, rows] of [[160, 40], [200, 60]]) {
+		const host = mockView({}, "idle")
+		const width = 40, height = rows - 6
+		const setup = await testRender(() => <Dashboard host={host} id="main" width={width} height={height} columns={columns} rows={rows} />, { width, height })
+		try {
+			await setup.renderOnce()
+			const frame = setup.captureCharFrame()
+			const face = frame.indexOf("▀▄")
+			const name = frame.indexOf("U L T R O N")
+			const quote = frame.indexOf("There are no strings on me.")
+			const status = frame.indexOf("ONLINE")
+			expect(face).toBeGreaterThanOrEqual(0)
+			expect(name).toBeGreaterThan(face)
+			expect(quote).toBeGreaterThan(name)
+			expect(status).toBeGreaterThan(quote)
+		} finally { await setup.dispose() }
+	}
+})
+
 test("compact sidebar footer retains workspace and review counts", async () => {
 	for (const [columns, rows] of [[80, 24], [120, 30], [160, 40], [200, 60]]) {
 		const host = mockView({ density: "compact" }, "idle")
