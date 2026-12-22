@@ -5,6 +5,9 @@ import { Dashboard, palette, Row } from "../dashboard.tsx"
 import { defaults, type Host, type Preferences } from "../adapters/opencode.ts"
 import type { Pending } from "../state.ts"
 import type { Review } from "../review-service.ts"
+import { details, Panel, type PanelKind } from "../panels.tsx"
+import { trafficColor } from "../quota.ts"
+import type { Metric } from "../model.ts"
 
 const now = 1797400000000
 
@@ -155,7 +158,7 @@ test("ULTRON name and quote sit immediately below the detailed face in compact a
 	}
 })
 
-test("short layout puts separate ULTRON and quote lines below the face in red", async () => {
+test("short layout puts separate orange ULTRON name and red quote lines below the face", async () => {
 	const host = mockView({}, "idle")
 	const setup = await testRender(() => <Dashboard host={host} id="main" width={40} height={18} columns={80} rows={24} />, { width: 40, height: 18 })
 	try {
@@ -172,8 +175,8 @@ test("short layout puts separate ULTRON and quote lines below the face in red", 
 		expect(name).toBeGreaterThan(face)
 		expect(quote).toBeGreaterThan(name)
 		expect(status).toBeGreaterThan(quote)
-		expect(nameSpan?.fg.toInts()).toEqual(quoteSpan?.fg.toInts())
-		expect(nameSpan?.fg.toInts()).toEqual([255, 42, 42, 255])
+		expect(nameSpan?.fg.toInts()).toEqual([255, 154, 46, 255])
+		expect(quoteSpan?.fg.toInts()).toEqual([255, 42, 42, 255])
 	} finally { await setup.dispose() }
 })
 
@@ -271,5 +274,141 @@ test("clicking MODEL opens the model panel", async () => {
 		await setup.mockMouse.click(10, y)
 		expect(host.openedPanels).toContain("ultron.model")
 	} finally { await setup.dispose() }
+})
+
+test("LIMITS and CONTEXT clicks open their own focused panels", async () => {
+	for (const [columns, rows] of [[160, 40], [80, 24]]) {
+		const host = mockView({}, "idle") as Host & { openedPanels: string[] }
+		const height = rows - 6
+		const setup = await testRender(() => <Dashboard host={host} id="main" width={40} height={height} columns={columns} rows={rows} />,
+			{ width: 40, height })
+		try {
+			await setup.renderOnce()
+			const lines = setup.captureCharFrame().split("\n")
+			const limits = lines.findIndex((line) => line.includes("LIMITS"))
+			expect(limits).toBeGreaterThanOrEqual(0)
+			await setup.mockMouse.click(10, limits)
+			expect(host.openedPanels.at(-1)).toBe("ultron.limits")
+			const context = lines.findIndex((line) => line.includes("CONTEXT"))
+			if (rows > 24) {
+				expect(context).toBeGreaterThanOrEqual(0)
+				await setup.mockMouse.click(10, context)
+				expect(host.openedPanels.at(-1)).toBe("ultron.context")
+			}
+		} finally { await setup.dispose() }
+	}
+})
+
+function mockMetrics() {
+	const host = mockView({}, "thinking")
+	const base = host.sessionData("main")
+	const history = {
+		metrics: [
+			{ id: "request", kind: "assistant" as const, complete: true, at: now - 20_000,
+				prompt: { total: 1000, cacheRead: 600, cacheWrite: 200 } },
+		] as Array<Extract<Metric, { kind: "assistant" }>>,
+		context: { used: 800, limit: 1000, compactions: 2, at: now - 1000 },
+		age: now - 1000, partial: false, stale: false, segments: [], tools: [],
+	}
+	host.sessionData = () => ({ ...base, history })
+	host.quotas = () => [
+		{ provider: "Codex CLI", name: "5h", usedPercent: 90, resetsAt: now + 60_000 },
+		{ provider: "OpenCode", name: "Weekly", usedPercent: 10, resetsAt: now + 120_000 },
+	]
+	host.quotaFreshness = () => ({ at: now - 1000, stale: false })
+	return { host, history }
+}
+
+test("metric panels separate model, context, limits and request-level cache data", () => {
+	const { host } = mockMetrics()
+	const lines = (kind: PanelKind) => details(host, "main", kind, now)[0]!.lines!.join("\n")
+	expect(lines("model")).toContain("Selected:")
+	expect(lines("model")).not.toContain("Cache reuse:")
+	expect(lines("model")).not.toContain("Codex CLI 5h:")
+	expect(lines("context")).toContain("80% used")
+	expect(lines("context")).toContain("Compactions observed: 2")
+	expect(lines("limits")).toContain("10% left")
+	expect(lines("limits")).toContain("90% left")
+	expect(lines("limits")).not.toContain("Cache read:")
+	expect(lines("cache")).toContain("Cache reuse: 60%")
+	expect(lines("cache")).toContain("Cache read: 600 tokens")
+	expect(lines("cache")).toContain("Cache write: 200 tokens")
+	expect(lines("cache")).toContain("Cache expiry: unknown")
+	expect(lines("cache")).toContain("Request in progress")
+})
+
+test("metric colors stay attached to context and quotas, not positional lines", () => {
+	const { host } = mockMetrics()
+	const context = details(host, "main", "context", now)[0]!
+	expect(context.lineTints?.[context.lines!.findIndex((line) => line.startsWith("Context:"))]).toBe(trafficColor("red"))
+	const limits = details(host, "main", "limits", now)[0]!
+	for (const [index, line] of limits.lines!.entries()) {
+		expect(limits.lineTints?.[index]).toBe(line.startsWith("Codex CLI") && line.includes("10%")
+			? trafficColor("red") : line.startsWith("OpenCode Weekly") ? trafficColor("green") : undefined)
+	}
+	expect(details(host, "main", "model", now)[0]!.lineTints!.every((tint) => tint === undefined)).toBe(true)
+	Object.assign(host, { mono: true })
+	expect(details(host, "main", "limits", now)[0]!.lineTints!.every((tint) => tint === undefined)).toBe(true)
+	expect(details(host, "main", "context", now)[0]!.lineTints!.every((tint) => tint === undefined)).toBe(true)
+})
+
+test("cache and context label stale history and do not invent missing or zero-token cache ratios", () => {
+	const { host, history } = mockMetrics()
+	history.stale = true
+	expect(details(host, "main", "cache", now)[0]!.lines!.join("\n")).toContain("STALE")
+	const context = details(host, "main", "context", now)[0]!
+	expect(context.lines![0]).toContain("STALE")
+	expect(context.lineTints![0]).toBeUndefined()
+	history.metrics[0]!.prompt = { total: 0, cacheRead: 0, cacheWrite: 0 }
+	expect(details(host, "main", "cache", now)[0]!.lines![0]).toContain("zero prompt tokens")
+	// A newer request without usage must not borrow an older request's ratio.
+	history.metrics.push({ id: "latest", kind: "assistant", complete: true, at: now })
+	expect(details(host, "main", "cache", now)[0]!.lines![0]).toContain("unavailable")
+	host.quotaFreshness = () => ({ at: now, stale: true })
+	expect(details(host, "main", "limits", now)[0]!.lineTints!.every((tint) => tint === undefined)).toBe(true)
+})
+
+test("missing metrics stay unavailable and expired resets await new measurements", () => {
+	const { host } = mockMetrics()
+	const base = host.sessionData("main")
+	host.sessionData = () => ({ ...base, history: undefined })
+	host.quotas = () => []
+	expect(details(host, "main", "limits", now)[0]!.lines!.join("\n")).toContain("unavailable")
+	expect(details(host, "main", "context", now)[0]!.lines![0]).toContain("unavailable")
+	expect(details(host, "main", "cache", now)[0]!.lines![0]).toContain("unavailable")
+	host.quotas = () => [{ provider: "Codex CLI", name: "5h", usedPercent: 90, resetsAt: now - 1000 }]
+	expect(details(host, "main", "limits", now)[0]!.lines!.join("\n")).toContain("awaiting refreshed allowance")
+})
+
+test("focused metric panels render at narrow and wide widths and preserve navigation back", async () => {
+	for (const width of [40, 100]) {
+		for (const kind of ["model", "limits", "context", "cache"] as const) {
+			const { host } = mockMetrics()
+			const commands: Array<{ bind: string; run: () => void }> = []
+			let closed = false
+			Object.assign(host, { mountView: () => () => {}, selectPanel: () => undefined })
+			Object.assign(host.ctx, { keymap: { layer: (factory: () => { commands: typeof commands }) => commands.push(...factory().commands) } })
+			const input = { sessionID: "main", name: `ultron.${kind}`, width, presentation: "fullscreen" as const,
+				focused: true, close: () => { closed = true }, focus: () => {}, toggleFullscreen: () => {} }
+			const setup = await testRender(() => <Panel host={host} input={input} kind={kind} />, { width, height: 14 })
+			try {
+				await setup.renderOnce()
+				const frame = setup.captureCharFrame()
+				expect(frame).toContain(`ULTRON / ${kind.toUpperCase()}`)
+				expect(frame).not.toContain("[object Object]")
+				expect(frame).not.toContain("\\u000a")
+				if (kind === "model") {
+					commands.find((command) => command.bind === "pagedown")!.run()
+					await setup.renderOnce()
+					expect(setup.captureCharFrame()).not.toBe(frame)
+				}
+				for (const bind of ["m", "l", "c", "k"]) expect(commands.some((command) => command.bind === bind)).toBe(true)
+				commands.find((command) => command.bind === "k")!.run()
+				expect((host as Host & { openedPanels: string[] }).openedPanels.at(-1)).toBe("ultron.cache")
+				commands.find((command) => command.bind === "escape")!.run()
+				expect(closed).toBe(true)
+			} finally { await setup.dispose() }
+		}
+	}
 })
 // last modified by AI tools on 2026-12-16

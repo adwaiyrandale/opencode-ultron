@@ -162,7 +162,10 @@ export class Host {
 		}
 		this.checks = ctx.storage.store("checks", { initial: { records: [] as CheckRecord[] } })
 		this.tracking = ctx.storage.store("reviews", { initial: { items: [] as Tracking[] } })
-		this.choices = ctx.storage.store("workspaces", { initial: { bySession: {} as Record<string, string> } })
+		this.choices = ctx.storage.store("workspaces", { initial: {
+			bySession: {} as Record<string, string>,
+			origins: {} as Record<string, string>,
+		} })
 		this.reducedMotion = ctx.options.reducedMotion === true || process.env.ULTRON_REDUCED_MOTION === "1"
 		this.mono = !!process.env.NO_COLOR || ctx.options.monochrome === true
 		this.stopEvents = ctx.data.listen(({ details }) => this.onEvent(details))
@@ -244,7 +247,12 @@ export class Host {
 
 	directory(id: string) {
 		const info = this.ctx.data.session.get(id)
-		return this.choices[0].bySession[id] ?? info?.location.directory
+		const directory = info?.location.directory ?? this.ctx.location?.directory
+		const selected = this.choices[0].bySession[id]
+		const origin = this.choices[0].origins?.[id]
+		// Old choices have no origin; only retain them within the current workspace.
+		if (selected && directory && (origin ? origin === directory : inside(directory, selected))) return selected
+		return directory
 	}
 
 	boot(id: string, now: number) {
@@ -254,11 +262,19 @@ export class Host {
 	}
 
 	async choose(id: string, directory: string) {
+		const origin = this.ctx.data.session.get(id)?.location.directory ?? this.ctx.location?.directory
 		await this.choices[1]((draft) => {
 			delete draft.bySession[id]
 			draft.bySession[id] = directory
-			for (const key of Object.keys(draft.bySession).slice(0, -64)) delete draft.bySession[key]
+			draft.origins ??= {}
+			if (origin) draft.origins[id] = origin
+			else delete draft.origins[id]
+			for (const key of Object.keys(draft.bySession).slice(0, -64)) {
+				delete draft.bySession[key]
+				delete draft.origins[key]
+			}
 		})
+		if (id === this.session) this.switch(id, this.directory(id))
 	}
 
 	repoCandidates(id: string): string[] {

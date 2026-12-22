@@ -12,7 +12,12 @@ import { ContextRadar } from "./context-radar.tsx"
 import { agentEvidence } from "./agent-evidence.ts"
 
 type Detail = { key: string; title: string; lines?: string[]; lineTints?: Array<string | undefined>; session?: string; action?: () => void | Promise<void> }
-export type PanelKind = "dashboard" | "timeline" | "model" | "workspace" | "reviews" | "status" | "help" | "alerts"
+export type PanelKind = "dashboard" | "timeline" | "model" | "limits" | "context" | "cache" | "workspace" | "reviews" | "status" | "help" | "alerts"
+const metricPanels: PanelKind[] = ["model", "limits", "context", "cache"]
+type MetricLine = { text: string; tint?: string }
+function metricDetail(key: string, title: string, rows: MetricLine[]): Detail {
+	return { key, title, lines: rows.map((row) => row.text), lineTints: rows.map((row) => row.tint) }
+}
 const attentionCursor = new Map<string, string>()
 const agentFilters = ["All", "Needs input", "Active"] as const
 const inspectorViews = new WeakMap<Host, Map<string, { filter: typeof agentFilters[number]; search: string }>>()
@@ -157,9 +162,10 @@ function reviews(host: Host, now: number): Detail[] {
 }
 
 const help = [
-	"Palette: Ultron Dashboard, Agent Timeline, Workspace, Reviews, Model Details, Status, View Settings, Refresh, Alerts, Help.",
+	"Palette: Ultron Dashboard, Agent Timeline, Workspace, Reviews, Model Details, Limits, Context, Cache, Status, View Settings, Refresh, Alerts, Help.",
 	"Panel: Up/Down select; Home/End jump; Page Up/Down page; Right opens details, Left returns; Enter performs selected action.",
 	"r refreshes, ? opens help, f changes panel presentation, Escape returns to the host prompt.",
+	"Metric panels: m Model, l Limits, c Context, k Cache. Cache age is not an expiry countdown.",
 	"Agent states: RUN running, OK completed, FAIL failed, STOP interrupted, IDLE no active execution.",
 	"WAIT means a pending host permission or question. Answer in the host prompt.",
 	"Unknown is unobserved; stale is historical; partial means the source was bounded or incomplete.",
@@ -185,15 +191,73 @@ export function details(host: Host, id: string, kind: PanelKind, now: number): D
 			} })),
 			...(!data.alerts.length ? [{ key: "empty", title: data.pending.known ? "No alerts observed" : "Input state not reconciled" }] : []),
 		]
-		case "model": {
+		case "model":
+		case "limits":
+		case "context":
+		case "cache": {
 			const session = data.session
-			const measured = session.turns.findLast((turn) => turn.usageKnown && turn.total > 0)
 			const context = contextHealth(session.history?.context?.used, session.history?.context?.limit)
+			const mono = host.mono || host.preferences[0].color === "mono"
+			const history = session.history
+			const coverage = !history ? "Loading / unavailable: no history snapshot"
+				: history.stale || now - history.age > 60_000 ? "STALE: historical snapshot"
+					: history.partial ? "Partial / paginated history" : "Loaded history snapshot"
+			if (kind === "context") {
+				const measured = history?.context
+				const stale = !!(history?.stale || measured?.stale || measured?.at !== undefined && now - measured.at > 60_000)
+				return [metricDetail("context", "Context window", [
+					{ text: `Context: ${context.pct === undefined ? "unavailable" : `${context.pct}% used · ${context.tone.toUpperCase()}${stale ? " · STALE" : ""}`}`,
+						tint: stale || context.tone === "unknown" ? undefined : trafficColor(context.tone, mono) },
+					{ text: measured ? `Measured tokens: ${count(measured.used)} / ${count(measured.limit)}` : "No measured context window available." },
+					{ text: `Measurement age: ${measured?.at === undefined ? "unknown" : `${duration(now - measured.at)} ago`}` },
+					{ text: `Compactions observed: ${measured ? measured.compactions : "unknown"}` },
+					{ text: session.compacting ? "Compaction in progress (host event)." : "No active compaction observed." },
+					{ text: "Context usage does not establish that a compaction occurred." },
+					{ text: coverage },
+				])]
+			}
+			if (kind === "limits") {
+				const quotas = [...host.quotas()].sort((a, b) => b.usedPercent - a.usedPercent || a.resetsAt - b.resetsAt)
+				return [metricDetail("limits", "Provider limits", [
+					...quotas.flatMap((quota): MetricLine[] => {
+						const freshness = host.quotaFreshness(quota.provider, now)
+						const tone = quotaTone(quota)
+						return [
+							{ text: `${quota.provider} ${quota.name}: ${remainingPercent(quota)}% left · ${tone.toUpperCase()}${freshness.stale ? " · STALE" : ""}`,
+								tint: freshness.stale ? undefined : trafficColor(tone, mono) },
+							{ text: `${healthBar(remainingPercent(quota), 16, host.preferences[0].glyph === "ascii")} · reset ${quota.resetsAt <= now ? "time passed; awaiting refreshed allowance" : `in ${duration(quota.resetsAt - now)}`}` },
+							{ text: `Observed: ${freshness.at === undefined ? "unknown" : `${duration(now - freshness.at)} ago`}` +
+								`${quota.spent !== undefined && quota.limit !== undefined ? ` · $${quota.spent.toFixed(2)}/$${quota.limit.toFixed(2)}` : ""}` },
+						]
+					}),
+					...(!quotas.length ? [{ text: "Provider limits: loading / unavailable. No measured allowance." }] : []),
+					{ text: "Codex limits use the local Codex CLI account, which may differ from OpenCode's account." },
+					{ text: "Missing provider measurements are not treated as unlimited allowance." },
+					{ text: `Session context: ${context.pct === undefined ? "unavailable" : `${context.pct}% used`} · press c for Context` },
+				])]
+			}
+			if (kind === "cache") {
+				const request = [...(history?.metrics ?? [])].filter((metric) => metric.kind === "assistant" && metric.complete)
+					.sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))[0]
+				const prompt = request?.kind === "assistant" ? request.prompt : undefined
+				return [metricDetail("cache", "Measured prompt cache", [
+					{ text: prompt ? `Cache reuse: ${prompt.total > 0 ? `${Math.round(prompt.cacheRead / prompt.total * 100)}%` : "unavailable (zero prompt tokens)"}` : "Cache reuse: unavailable; no measurement for the latest completed request." },
+					{ text: `Cache read: ${prompt ? `${count(prompt.cacheRead)} tokens` : "unavailable"}` },
+					{ text: `Cache write: ${prompt ? `${count(prompt.cacheWrite)} tokens` : "unavailable"}` },
+					{ text: `Total prompt: ${prompt ? `${count(prompt.total)} tokens` : "unavailable"}` },
+					{ text: `Request age (since start): ${request ? duration(now - request.at) : "unknown"}` },
+					{ text: `Usage snapshot age: ${history ? duration(now - history.age) : "unknown"}` },
+					{ text: "Cache expiry: unknown. Warm/cold state is not reported." },
+					{ text: "Elapsed time does not prove cache validity; reuse is measured on completed requests." },
+					{ text: "Source: host per-step prompt totals matched by message ID, not approximate turn grouping." },
+					...(session.running ? [{ text: "Request in progress: measurements shown refer to the latest completed request, not the active one." }] : []),
+					{ text: coverage },
+				])]
+			}
 			const speed = speedStats(session.steps ?? [], session.turnStart, now)
 			const records = session.toolRecords ?? []
 			const tools = toolStats(records)
 			const files = hotFiles(records)
-			const quotas = host.quotas().sort((a, b) => b.usedPercent - a.usedPercent || a.resetsAt - b.resetsAt)
 			const family = host.agents(id, now)
 			const knownCosts = [family.root, ...family.children].flatMap((agent) => {
 				const cost = agent ? host.sessionData(agent.id).cost : undefined
@@ -206,38 +270,22 @@ export function details(host: Host, id: string, kind: PanelKind, now: number): D
 				"Served model: not captured", "Pretty labels do not establish model identity.",
 				`Request age: ${session.history?.lastAt === undefined ? "unknown" : duration(now - session.history.lastAt)}`,
 				`Own spend: ${session.cost === undefined ? "unavailable" : `$${session.cost.toFixed(4)} · host session ledger`}`,
-				`Context health: ${context.pct === undefined ? "unknown" : `${healthBar(context.pct, 20, host.preferences[0].glyph === "ascii")} ${context.pct}% used`} (${session.history?.context ? `${count(session.history.context.used)} / ${count(session.history.context.limit)}${session.history.context.stale ? " · STALE" : ""}` : "host context usage unavailable"})`,
 				`Speed: ${speed.tps === undefined ? "unknown" : `${speed.tps.toFixed(1)} output tok/s`} · TTFT ${speed.ttft === undefined ? "unknown" : `${speed.ttft.toFixed(2)}s`} · turn ${speed.turnMs === undefined ? "unknown" : duration(speed.turnMs)}`,
-				...quotas.map((quota) => {
-					const freshness = host.quotaFreshness(quota.provider, now)
-					return `${quota.provider} ${quota.name}: ${healthBar(remainingPercent(quota), 16, host.preferences[0].glyph === "ascii")} ${remainingPercent(quota)}% left · resets ${new Date(quota.resetsAt).toLocaleString()}${freshness.stale ? " · STALE" : ""}${freshness.at === undefined ? "" : ` · read ${duration(now - freshness.at)} ago`}${quota.spent !== undefined && quota.limit !== undefined ? ` · $${quota.spent.toFixed(2)}/$${quota.limit.toFixed(2)}` : ""}`
-				}),
-				...(!quotas.length ? ["Provider limits: unavailable"] : []),
-				"Codex limits use the local Codex CLI account, which may differ from OpenCode's account. OpenCode windows come from its Console usage API.",
-				"OpenCode free/network allowance has no live percentage endpoint. NanoGPT limits are not connected; use its usage-only token after subscribing.",
 				`Session analysis: ${session.analysis?.turns ?? session.turns.length} turns · ${session.analysis?.steps ?? 0} assistant steps · ${session.analysis?.tools ?? records.length} tool calls · ${session.analysis?.failures ?? 0} failed · ${session.analysis?.compactions ?? 0} compactions · ${session.analysis?.retries ?? 0} retries · ${duration(session.analysis?.duration ?? 0)} observed`,
 				`Tool activity: ${tools.slice(0, 5).map((tool) => `${tool.name} ${tool.count}×${tool.fail ? ` (${tool.fail} fail)` : ""}`).join(" · ") || "none observed"}`,
 				...files.map((file) => `Hot file: ${file.path} · ${file.read} reads · ${file.edit} edits`),
 				`Team ${knownCosts.length < family.total + 1 ? "partial subtotal" : "total"}: ${knownCosts.length ? `$${knownCosts.reduce((sum, item) => sum + item, 0).toFixed(4)}` : "unavailable"}`,
 				...(session.running ? ["Active request charges pending."] : []),
-				measured ? `Last measured cache: ${count(measured.read)} read / ${count(measured.total)} prompt (${Math.round(measured.read / measured.total * 100)}%) · turn ${duration(now - measured.at)} ago` : "Cache: no measured ratio",
-				"Cache uses host per-step prompt totals matched by message ID. Approximate turns use chronological grouping.",
-				`Recent-turn coverage: ${session.history?.stale ? "STALE; refresh failed" : session.history?.partial ? "partial / paginated" : session.history ? "loaded history" : "unavailable"}`,
+				`Recent-turn coverage: ${coverage}`,
 			]
-			const mono = host.mono || host.preferences[0].color === "mono"
-			const lineTints = lines.map((_, index) => index === 6 && context.tone !== "unknown"
-				? trafficColor(context.tone, mono)
-				: index >= 8 && index < 8 + quotas.length
-					? trafficColor(quotaTone(quotas[index - 8]), mono)
-					: undefined)
-			return [{ key: "model", title: "Model identity and observations", lines, lineTints }]
+			return [metricDetail("model", "Model identity and observations", lines.map((text) => ({ text })))]
 		}
 		case "status":
 			return [{ key: "status", title: "Redacted status", lines: [
 				data.state.replace(/Thinking \{[^}]+\}(?: · .+)?/, "Thinking · Active").replace(/RUN · .+/, "RUN · Active"),
 				`Input requests: ${data.pending.rows.length}${data.pending.known ? "" : " observed; reconciliation pending"}`,
 				`Host ledger: ${data.session.cost === undefined ? "unavailable" : `$${data.session.cost.toFixed(4)}`}${data.session.running ? " plus pending" : ""}`,
-				`Cache: ${data.session.turns.some((turn) => turn.usageKnown && turn.total) ? "historical measurements in Model details" : "unknown"}`,
+				`Cache: ${data.session.turns.some((turn) => turn.usageKnown && turn.total) ? "historical measurements in Cache details" : "unknown"}`,
 				`Agents: ${host.agents(id, now).total} observed`,
 				`Workspace: ${gitText(data.workspace)}`,
 				`Check: ${data.check ? `${data.check.stale ? "STALE " : ""}${data.check.state}` : "No check observed"}`,
@@ -261,7 +309,8 @@ export function details(host: Host, id: string, kind: PanelKind, now: number): D
 			}
 			const menu: Detail[] = [...([
 				["alerts", data.alerts[0] ?? "Alerts · nothing pending"], ["timeline", `Agents · ${family.children.filter((agent) => agent.state === "RUN").length}/${family.total} active`],
-				["model", `Model and limits${context.pct === undefined ? "" : ` · ${context.pct}% context used`}`],
+				["model", "Model identity and performance"], ["limits", "Provider limits"],
+				["context", `Context${context.pct === undefined ? " · unavailable" : ` · ${context.pct}% used`}`], ["cache", "Prompt cache measurements"],
 				["workspace", `Workspace · ${gitText(data.workspace)}`], ["reviews", "Reviews and evidence"], ["help", "Keys and labels"],
 			] as const).map(([key, title]) => ({ key, title, action: () => { host.ctx.ui.panel.open(`ultron.${key}`) } })), {
 					key: "attention-jump", title: `Jump to next blocked session · ${data.pending.rows.length}`, action: jumpAttention,
@@ -333,6 +382,7 @@ export function Panel(props: { host: Host; input: PanelInput; kind: PanelKind })
 			title: `${" ".repeat(Math.min(4, agent.depth))}${pendingIds().has(agent.id) ? "WAIT" : agent.state} ${agent.depth ? agent.agent ?? agent.name : "Main"} · ${duration(agent.end - agent.start)}${agent.depth && agent.name !== agent.agent ? ` · ${agent.name}` : ""}`,
 		}))
 	})
+	const singleDetail = () => !timeline() && entries().length === 1
 	const hiddenPending = createMemo(() => pending().filter((request) => !entries().some((entry) => entry.key === request.session)).length)
 	const rosterIds = createMemo(() => nodes().slice(0, 5).map((agent) => agent.id), undefined,
 		{ equals: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]) })
@@ -397,11 +447,12 @@ export function Panel(props: { host: Host; input: PanelInput; kind: PanelKind })
 	const page = (direction: number) => {
 		const lines = Math.max(1, (viewportHeight() || terminal().height - 6) - 2)
 		if (twoPanes() && previewFocus()) preview?.scrollBy(direction * lines)
-		else if (expanded()) scroll?.scrollBy(direction * lines)
+		else if (expanded() || singleDetail()) scroll?.scrollBy(direction * lines)
 		else move(direction * lines)
 	}
 	const moveOrScroll = (direction: number) => {
 		if (previewFocus()) preview?.scrollBy(direction)
+		else if (singleDetail()) scroll?.scrollBy(direction)
 		else move(direction)
 	}
 	const openEvidence = async () => {
@@ -455,6 +506,12 @@ export function Panel(props: { host: Host; input: PanelInput; kind: PanelKind })
 			{ bind: "escape", run: props.input.close },
 			{ bind: "r", run: () => props.host.refresh() },
 			{ bind: "?", run: () => { props.host.ctx.ui.panel.open("ultron.help") } },
+			...(metricPanels.includes(props.kind) ? [
+				{ bind: "m", run: () => { props.host.ctx.ui.panel.open("ultron.model") } },
+				{ bind: "l", run: () => { props.host.ctx.ui.panel.open("ultron.limits") } },
+				{ bind: "c", run: () => { props.host.ctx.ui.panel.open("ultron.context") } },
+				{ bind: "k", run: () => { props.host.ctx.ui.panel.open("ultron.cache") } },
+			] : []),
 			...(timeline() ? [
 				{ bind: "/", run: async () => {
 					const value = await props.host.ctx.ui.dialog.prompt({ title: "Search agents", description: "Name or session ID; leave blank to clear" })
@@ -501,7 +558,7 @@ export function Panel(props: { host: Host; input: PanelInput; kind: PanelKind })
 							<Row width={listWidth()} palette={colors()} value={`${selected() === key ? ">" : " "} ${display(entry()?.title ?? "", true)}`}
 								tint={selected() === key ? colors().info : undefined} />
 							<Show when={key === selected() && timeline() && !twoPanes()}>{inspectorPreview()}</Show>
-							<Show when={key === selected() && !timeline() && (expanded() || entries().length === 1)}>
+							<Show when={!timeline() && (singleDetail() || key === selected() && expanded())}>
 								<For each={entry()?.lines ?? []}>{(line, index) =>
 									<text width={width()} wrapMode="char" fg={entry()?.lineTints?.[index()] ?? colors().text}>{display(ascii() ? asciiText(line) : line, true)}</text>
 								}</For>
@@ -523,7 +580,7 @@ export function Panel(props: { host: Host; input: PanelInput; kind: PanelKind })
 		</box>
 		<Row width={width()} palette={colors()} value={timeline()
 			? `${twoPanes() ? previewFocus() ? "Arrows scroll · Tab list · " : "Tab preview · " : ""}Enter child · s filter · / search · c radar · v edits · Esc back`
-			: "Up/Down · Enter · Right details · Esc back"} tint={colors().label} />
+			: metricPanels.includes(props.kind) ? "m Model · l Limits · c Context · k Cache · Esc back" : "Up/Down · Enter · Right details · Esc back"} tint={colors().label} />
 	</box></Ascii.Provider>
 }
 // last modified by AI tools on 2026-12-16

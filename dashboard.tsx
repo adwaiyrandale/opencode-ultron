@@ -232,6 +232,11 @@ export function Dashboard(props: DashboardProps) {
 }
 
 function DashboardContent(props: DashboardProps) {
+	const [quoteIndex, setQuoteIndex] = createSignal(0)
+	onMount(() => {
+		const timer = setInterval(() => setQuoteIndex((index) => index + 1), 8_000)
+		onCleanup(() => clearInterval(timer))
+	})
 	const data = createMemo(() => summary(props.host, props.id, props.host.tick[0]()))
 	const agents = createMemo(() => props.host.agents(props.id, props.host.tick[0]()))
 	const colors = createMemo(() => palette(props.host))
@@ -312,7 +317,7 @@ function DashboardContent(props: DashboardProps) {
 	const quote = () => {
 		const configured = props.host.ctx.options.quotes
 		const choices = Array.isArray(configured) ? configured.slice(0, 32).filter((item): item is string => typeof item === "string") : quotes
-		return choices.length ? choices[current().turns.length % choices.length] : undefined
+		return choices.length ? choices[(quoteIndex() + current().turns.length) % choices.length] : undefined
 	}
 	const title = () => "U L T R O N"
 	const openPanel = (kind: string, key?: string) => {
@@ -328,9 +333,9 @@ function DashboardContent(props: DashboardProps) {
 	const row = (label: string, value: () => string, tint?: () => string | undefined, action?: () => void): JSX.Element =>
 		<Row label={label} width={props.width} palette={colors()} value={value()} tint={tint?.()} ascii={ascii()} action={action} />
 	let titlePressed = false
-	const brandColor = () => colors().title ?? colors().text
+	const brandColor = () => "#ff2a2a"
 	const showBrandQuote = () => !!quote() && (face() || mode() === "compact" || full())
-	const titleText = () => <text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg={colors().title}
+	const titleText = () => <text width={Math.min(props.width, 11)} height={1} alignSelf="center" fg="#ff9a2e"
 		onMouseDown={(event) => { if (event.button === 0) titlePressed = true }}
 		onMouseUp={(event) => { if (event.button === 0 && titlePressed) { titlePressed = false; faceAction() } }}
 		onMouseOut={() => { titlePressed = false }}><b>{title()}</b></text>
@@ -422,14 +427,14 @@ function DashboardContent(props: DashboardProps) {
 			<Row label="AGENTS" width={props.width} palette={colors()} ascii={ascii()} action={toggleAgents}
 				value={`${settings().sections ? settings().agentsCollapsed ? "+ " : "- " : ""}${agentText()}`} />
 			<Show when={mode() === "short"} fallback={<>
-				<For each={shownQuotas()} fallback={row("LIMITS", () => "Unavailable", () => colors().label, () => openPanel("model"))}>{(quota) =>
+				<For each={shownQuotas()} fallback={row("LIMITS", () => "Unavailable", () => colors().label, () => openPanel("limits"))}>{(quota) =>
 					<Row label="LIMITS" width={props.width} palette={colors()} ascii={ascii()}
-						value={quotaValue(quota)} tint={quotaTint(quota)} action={() => openPanel("model")} />}
+						value={quotaValue(quota)} tint={quotaTint(quota)} action={() => openPanel("limits")} />}
 				</For>
-				<Row label="CONTEXT" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("model")}
+				<Row label="CONTEXT" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("context")}
 					value={contextValue()} tint={contextTint()} />
 			</>}>
-				<Row label="LIMITS" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("model")}
+				<Row label="LIMITS" width={props.width} palette={colors()} ascii={ascii()} action={() => openPanel("limits")}
 					value={shortLimitContext()} tint={relevantQuotas().length ? quotaTint(relevantQuotas()[0]) : colors().label} />
 			</Show>
 			<Show when={settings().sections && !settings().agentsCollapsed && treeRows().length > 0 && (!face() || mode() === "compact" || full())}>

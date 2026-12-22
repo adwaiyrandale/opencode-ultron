@@ -68,7 +68,10 @@ these session commands:
 | `/ultron-dashboard` | Dashboard and detail routes |
 | `/ultron` | Agent inspector and timeline |
 | `/ultron-alerts` | Pending host requests and blockers |
-| `/ultron-model` | Context, limits, model and measured usage |
+| `/ultron-model` | Model identity, performance and observed spend |
+| `/ultron-limits` | Provider allowance, freshness and reset countdowns |
+| `/ultron-context` | Measured context window and observed compactions |
+| `/ultron-cache` | Latest completed request's cache reads, writes and measurement age |
 | `/ultron-workspace` | Git changes, checks, file evidence and diffs |
 | `/ultron-reviews` | Review evidence |
 | `/ultron-track` | Track a configured review |
@@ -93,6 +96,26 @@ these session commands:
 Inside other panels, `Right` expands details, `Left` collapses them, and
 Page Up/Down scrolls. The host command palette remains available as an
 alternative to sidebar clicks.
+
+In metric panels, `m` opens Model, `l` Limits, `c` Context, and `k` Cache.
+Sidebar Limits and Context rows open their corresponding details directly.
+Short layouts combine limits and context into one row: click it for Limits,
+then press `c` for Context.
+
+Cache reuse is measured per completed assistant request, not inferred from elapsed
+time or aggregated turns. Missing usage stays unavailable, and stale or partial
+history is labeled. Request age is time since request start; snapshot age is time
+since the host usage was fetched. Neither is a cache-expiry countdown: expiry and
+warm/cold state remain unknown unless a reliable source becomes available.
+
+### Agent deployment
+
+Ultron observes host child sessions; it does not automatically launch agents or
+choose their models. Use OpenCode's delegation tools or a separate orchestrator
+such as Nexus for deployment. A useful policy is to keep small changes local,
+delegate bounded investigations or tests selectively, and parallelize complex
+work only when subtasks have independent file ownership. Add review for
+high-risk changes rather than launching a full team for every request.
 
 ## Signals and their limits
 
@@ -120,6 +143,10 @@ less remains.
 
 - Nimbus reads Git locally and read-only. Staged and unstaged changes remain
   separate. Untracked and binary line counts are unknown.
+- Workspace detection follows the current session directory, including nested
+  repository folders. A manual repository choice applies to that session's
+  current workspace; moving the session restores automatic detection. While
+  session data loads, Nimbus uses the TUI location when available.
 - An observed tool edit is evidence that an edit event occurred; it does not
   prove who authored the current working-tree change.
 - Check results can become stale after the repository changes. Nimbus does not

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { GitService } from "../git-service.ts"
 import { checkCommand, heat, parseNumstat, parseStatus, patchPaths, validFooter } from "../nimbus-model.ts"
@@ -42,6 +42,9 @@ test("actual Git: unborn, staged rename, binary diff, untracked, detached worktr
 	expect((await service.read(root)).state).toBe("not-repo")
 	git("init", "-q", "-b", "main")
 	expect(await service.read(root)).toMatchObject({ state: "ok", unborn: true, branch: "main", changed: 0 })
+	const nested = join(root, "src", "nested")
+	await mkdir(nested, { recursive: true })
+	expect(await service.read(nested)).toMatchObject({ state: "ok", root: await realpath(root), branch: "main" })
 	await writeFile(join(root, "old\tname.ts"), "const a = 1\r\n// last modified by AI tools on 2024-02-29\r\n\r\n")
 	await writeFile(join(root, "image"), Buffer.from([0, 1, 2]))
 	git("add", ".")
